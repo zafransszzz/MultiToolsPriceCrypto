@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>MultiToolsCrypto - Real-time Dashboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+    body { background:#0f172a; color:white; font-family:sans-serif; margin:0; }
+    h1,h2 { text-align:center; }
+    table { width:100%; border-collapse:collapse; margin-top:10px; }
+    th,td { padding:8px; text-align:center; border-bottom:1px solid #1e293b; }
+    th { background:#1e293b; }
+    tr:hover { background:#334155; cursor:pointer; }
+    .container { padding:10px; max-width:1200px; margin:auto; }
+    .flex { display:flex; justify-content:space-around; flex-wrap:wrap; }
+    .card { background:#1e293b; padding:10px; margin:5px; border-radius:8px; width:45%; min-width:250px; }
+    canvas { background:#0f172a; border:1px solid #1e293b; border-radius:8px; }
+</style>
+</head>
+<body>
+
+<div class="container">
+    <h1>📊 MultiToolsCrypto</h1>
+    <h2>Top Gainers & Losers (24h)</h2>
+    <div class="flex">
+        <div class="card">
+            <h3>🚀 Top Gainers</h3>
+            <ul id="gainers"></ul>
+        </div>
+        <div class="card">
+            <h3>💥 Top Losers</h3>
+            <ul id="losers"></ul>
+        </div>
+    </div>
+
+    <h2>📌 Semua Token</h2>
+    <table id="cryptoTable">
+        <thead>
+            <tr>
+                <th>Nama</th>
+                <th>Symbol</th>
+                <th>Harga</th>
+                <th>%1h</th>
+                <th>%24h</th>
+                <th>Market Cap</th>
+                <th>Volume 24h</th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+
+    <h2 id="chartTitle">📈 Chart Harga</h2>
+    <canvas id="priceChart" height="300"></canvas>
+</div>
+
+<script>
+const apiUrl = "https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=50&page=1&price_change_percentage=1h,24h";
+let chart;
+
+async function loadData() {
+    const res = await fetch(apiUrl);
+    const data = await res.json();
+
+    // Isi tabel
+    const tbody = document.querySelector("#cryptoTable tbody");
+    tbody.innerHTML = "";
+    data.forEach(coin => {
+        const row = document.createElement("tr");
+        row.innerHTML = `
+            <td>${coin.name}</td>
+            <td>${coin.symbol.toUpperCase()}</td>
+            <td>$${coin.current_price.toLocaleString()}</td>
+            <td style="color:${coin.price_change_percentage_1h_in_currency>0?'lime':'red'}">
+                ${coin.price_change_percentage_1h_in_currency?.toFixed(2) || 0}%
+            </td>
+            <td style="color:${coin.price_change_percentage_24h>0?'lime':'red'}">
+                ${coin.price_change_percentage_24h?.toFixed(2) || 0}%
+            </td>
+            <td>$${coin.market_cap.toLocaleString()}</td>
+            <td>$${coin.total_volume.toLocaleString()}</td>
+        `;
+        row.addEventListener("click", () => loadChart(coin.id, coin.name));
+        tbody.appendChild(row);
+    });
+
+    // Top Gainers & Losers
+    const sorted = [...data].sort((a,b) => b.price_change_percentage_24h - a.price_change_percentage_24h);
+    document.getElementById("gainers").innerHTML = sorted.slice(0,5).map(c => `<li>${c.name} (${c.price_change_percentage_24h.toFixed(2)}%)</li>`).join("");
+    document.getElementById("losers").innerHTML = sorted.slice(-5).reverse().map(c => `<li>${c.name} (${c.price_change_percentage_24h.toFixed(2)}%)</li>`).join("");
+}
+
+async function loadChart(id, name) {
+    const res = await fetch(`https://api.coingecko.com/api/v3/coins/${id}/market_chart?vs_currency=usd&days=7&interval=hourly`);
+    const data = await res.json();
+    const labels = data.prices.map(p => new Date(p[0]).toLocaleString());
+    const prices = data.prices.map(p => p[1]);
+
+    if (chart) chart.destroy();
+    const ctx = document.getElementById("priceChart").getContext("2d");
+    chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels,
+            datasets: [{
+                label: `Harga ${name}`,
+                data: prices,
+                borderColor: 'rgba(0, 255, 136, 1)',
+                backgroundColor: 'rgba(0, 255, 136, 0.2)',
+                fill: true,
+                tension: 0.2
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                x: { ticks: { color: 'white' } },
+                y: { ticks: { color: 'white' } }
+            }
+        }
+    });
+
+    document.getElementById("chartTitle").innerText = `📈 Chart Harga ${name} (7 Hari)`;
+}
+
+loadData();
+setInterval(loadData, 60000); // update tiap 1 menit
+</script>
+
+</body>
+</html>
